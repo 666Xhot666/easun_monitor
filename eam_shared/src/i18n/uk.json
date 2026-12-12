@@ -371,7 +371,15 @@
       "packVoltageV": "Напруга батареї",
       "currentA": "Струм",
       "cellDeltaV": "Розкид комірок"
-    }
+    },
+    "bankTitle": "Блок батарей ({{count}})",
+    "bankCharge": "Заряд",
+    "bankLowestPack": "найнижча батарея {{pct}}%",
+    "bankRemainingValue": "{{remaining}} з {{full}}",
+    "bankLowestCell": "Найнижча комірка",
+    "bankPackStale": "Останній показник {{age}} тому",
+    "bankPackNone": "Показників ще немає",
+    "bankPartial": "Не всі батареї на зв’язку: ці дані охоплюють {{live}} з {{total}}."
   },
   "days": {
     "today": "Сьогодні",

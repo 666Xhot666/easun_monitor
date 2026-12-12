@@ -1,4 +1,5 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, describe, expect, it } from 'vitest';
 import { fakeServer, type Reply } from '../test/fakeServer';
@@ -88,6 +89,95 @@ describe('BatteryPage', () => {
     expect(screen.getByRole('heading', { name: 'BMS settings' })).toBeInTheDocument();
     expect(await screen.findByTestId('bms-soc')).toHaveTextContent('88%');
     expect(await screen.findByText('No stored BMS readings in this range.')).toBeInTheDocument();
+  });
+
+  it('with several packs, shows the bank and each pack on its own', async () => {
+    const second = { ...device, id: 4, name: 'New pack' };
+    const latestOf = (soc: number) => ({
+      status: 200,
+      data: {
+        status: 'live',
+        ageSeconds: 1,
+        reading: {
+          timestamp: new Date().toISOString(),
+          stateOfChargePct: soc,
+          packVoltageV: 26.4,
+          currentA: -4,
+          powerW: -105,
+          cellVoltagesV: [3.3],
+          cellMinIndex: 1,
+          cellMaxIndex: 1,
+          cellDeltaV: 0,
+          temperaturesC: [],
+          alarms: [],
+          balancing: false,
+          chargeMosfetOn: true,
+          dischargeMosfetOn: true,
+        },
+      },
+    });
+    const server = renderPage((url) =>
+      url === '/api/inverter/profiles/7/bms'
+        ? { status: 200, data: [device, second] }
+        : url === '/api/inverter/profiles/7/bms/bank'
+          ? {
+              status: 200,
+              data: {
+                packs: [
+                  { deviceId: 3, name: 'House battery', status: 'live', ageSeconds: 2 },
+                  { deviceId: 4, name: 'New pack', status: 'stale', ageSeconds: 75 },
+                ],
+                bank: {
+                  partial: true,
+                  packVoltageV: 26.4,
+                  currentA: -4,
+                  powerW: -105,
+                  remainingCapacityAh: 90,
+                  nominalCapacityAh: 100,
+                  stateOfChargePct: 90,
+                  lowestPackSocPct: 90,
+                  lowestCell: { pack: 'House battery', volts: 3.297 },
+                  highestCell: { pack: 'House battery', volts: 3.3 },
+                  warmest: null,
+                  alarms: [],
+                },
+              },
+            }
+          : url === '/api/inverter/profiles/7/bms/3/latest'
+            ? latestOf(90)
+            : url === '/api/inverter/profiles/7/bms/4/latest'
+              ? latestOf(72)
+              : url.endsWith('/settings') || url.endsWith('/wiring')
+                ? { status: 404 }
+                : { status: 200, data: { source: 'raw', bucketSeconds: 300, points: [] } },
+    );
+    restore = server.restore;
+
+    const bank = await screen.findByRole('region', { name: 'Battery bank · 2 packs' });
+    expect(bank).toHaveTextContent('90%');
+    expect(bank).toHaveTextContent('90 of 100 Ah');
+    expect(bank).toHaveTextContent('3.297 V');
+    expect(bank).toHaveTextContent('Last reading 1m ago');
+    expect(bank).toHaveTextContent('Not every pack is live: these figures cover 1 of 2.');
+
+    const picker = screen.getByRole('radiogroup', { name: 'Pack' });
+    expect(screen.getByRole('radio', { name: 'House battery' })).toBeChecked();
+    expect(await screen.findByTestId('bms-soc')).toHaveTextContent('90%');
+
+    await userEvent.click(screen.getByRole('radio', { name: 'New pack' }));
+    await waitFor(() => expect(screen.getByTestId('bms-soc')).toHaveTextContent('72%'));
+    expect(picker).toBeInTheDocument();
+    expect(screen.getByText('New pack · as its BMS reports it')).toBeInTheDocument();
+  });
+
+  it('with one pack, shows no bank or picker', async () => {
+    restore = renderPage((url) =>
+      url === '/api/inverter/profiles/7/bms' ? { status: 200, data: [device] } : { status: 404 },
+    ).restore;
+
+    expect(await screen.findByText('House battery · as its BMS reports it')).toBeInTheDocument();
+    expect(screen.queryByRole('radiogroup', { name: 'Pack' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: /Battery bank/ })).not.toBeInTheDocument();
   });
 
   it('points to the setup when no BMS is configured', async () => {

@@ -365,7 +365,15 @@
       "packVoltageV": "Pack voltage",
       "currentA": "Current",
       "cellDeltaV": "Cell spread"
-    }
+    },
+    "bankTitle": "Battery bank · {{count}} packs",
+    "bankCharge": "Charge",
+    "bankLowestPack": "lowest pack {{pct}}%",
+    "bankRemainingValue": "{{remaining}} of {{full}}",
+    "bankLowestCell": "Lowest cell",
+    "bankPackStale": "Last reading {{age}} ago",
+    "bankPackNone": "No reading yet",
+    "bankPartial": "Not every pack is live: these figures cover {{live}} of {{total}}."
   },
   "days": {
     "today": "Today",
