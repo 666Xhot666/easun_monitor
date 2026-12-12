@@ -36,6 +36,7 @@ import { CreateBmsDeviceDto } from './dto/create-bms-device.dto';
 import { UpdateBmsDeviceDto } from './dto/update-bms-device.dto';
 import { newIngestToken } from './ingest-token';
 import { localized } from '../i18n/localized';
+import { combineBank } from './bank';
 import {
   DEFAULT_HISTORY_POINTS,
   DEFAULT_HISTORY_SPAN_MS,
@@ -147,6 +148,33 @@ export class BmsDevicesController {
     await this.requireOwnedDevice(profileId, bmsId, user.userId, 'write');
     await this.prisma.bmsDevice.delete({ where: { id: bmsId } });
     return { success: true as const };
+  }
+
+  /**
+   * The battery bank: the packs used in the energy flow, each with its
+   * status, combined from the live ones (bank is null when none is live).
+   */
+  @Get('bank')
+  async bank(
+    @Param('profileId', ParseIntPipe) profileId: number,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    await this.requireOwnedProfile(profileId, user.userId, 'read');
+    const devices = await this.prisma.bmsDevice.findMany({
+      where: { inverterProfileId: profileId, useForEnergyFlow: true },
+      orderBy: { createdAt: 'asc' },
+      select: { id: true, name: true },
+    });
+    const packs = await Promise.all(
+      devices.map(async (d) => ({
+        deviceId: d.id,
+        name: d.name,
+        reading:
+          this.ingest.latestFor(d.id)?.reading ??
+          (await this.store.newest(d.id)),
+      })),
+    );
+    return combineBank(packs, Date.now());
   }
 
   /**

@@ -562,6 +562,45 @@ describe('BMS devices (e2e)', () => {
     });
   });
 
+  describe('the battery bank', () => {
+    const bank = (auth = token) =>
+      call('get', `/api/inverter/profiles/${profileId}/bms/bank`, auth);
+    const useInFlow = (bmsId: number) =>
+      call('patch', `/api/inverter/profiles/${profileId}/bms/${bmsId}`)
+        .send({ useForEnergyFlow: true })
+        .expect(200);
+
+    it('combines the live packs used in the energy flow and lists their status', async () => {
+      const a = await addDevice();
+      const b = await addDevice();
+      const notInFlow = await addDevice();
+      await useInFlow(a.device.id);
+      await useInFlow(b.device.id);
+
+      expect((await bank().expect(200)).body).toEqual({
+        packs: [
+          expect.objectContaining({ deviceId: a.device.id, status: 'none' }),
+          expect.objectContaining({ deviceId: b.device.id, status: 'none' }),
+        ],
+        bank: null,
+      });
+
+      const at = new Date(Date.now() - 2_000);
+      await ingest(a.token, reading(at, { currentA: 20 })).expect(202);
+      await ingest(b.token, reading(at, { currentA: 25 })).expect(202);
+      await ingest(notInFlow.token, reading(at, { currentA: 99 })).expect(202);
+
+      const { body } = await bank().expect(200);
+      expect(body.packs.map((p: { status: string }) => p.status)).toEqual([
+        'live',
+        'live',
+      ]);
+      expect(body.bank).toMatchObject({ currentA: 45, partial: false });
+
+      await bank(strangerToken).expect(404);
+    });
+  });
+
   describe('exporting readings', () => {
     it('downloads the stored readings of a range as CSV, oldest first, in the given time zone', async () => {
       const { device } = await addDevice();
