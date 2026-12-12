@@ -91,3 +91,34 @@ export interface BmsWiring {
   overall: WiringFit | null;
   weeks: { from: string; fit: WiringFit }[];
 }
+
+/** One pack of the battery bank and how fresh its reading is. */
+export interface BmsBankPack {
+  deviceId: number;
+  name: string;
+  status: 'live' | 'stale' | 'none';
+  ageSeconds: number | null;
+}
+
+/** The battery bank combined from its live packs (server: GET …/bms/bank). */
+export interface BmsBankReading {
+  /** Some pack is not live: the figures cover only the live ones. */
+  partial: boolean;
+  packVoltageV: number | null;
+  currentA: number | null;
+  powerW: number | null;
+  remainingCapacityAh: number | null;
+  nominalCapacityAh: number | null;
+  stateOfChargePct: number | null;
+  lowestPackSocPct: number | null;
+  lowestCell: { pack: string; volts: number } | null;
+  highestCell: { pack: string; volts: number } | null;
+  warmest: { pack: string; sensor: string; celsius: number } | null;
+  alarms: { pack: string; alarm: string }[];
+}
+
+export interface BmsBank {
+  packs: BmsBankPack[];
+  /** Null when no pack is live. */
+  bank: BmsBankReading | null;
+}

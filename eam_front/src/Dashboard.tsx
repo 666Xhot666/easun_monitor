@@ -12,7 +12,7 @@ import SunForecastTile from './solar/SunForecastTile';
 import { computeArray } from './solar/pvArray';
 import { usePanelTypes } from './solar/usePanelTypes';
 import { useBmsDevices } from './bms/useBmsDevices';
-import { useBmsLatest } from './bms/useBmsLatest';
+import { useBmsBank } from './bms/useBmsBank';
 import { ageText, useNow } from './shell/age';
 import { useLiveData } from './shell/LiveData';
 import type { SystemState } from './shell/systemState';
@@ -32,8 +32,8 @@ export default function Dashboard() {
   const { profile, reading, registers, deviceStatus, systemState, pollMs } = useLiveData();
   const { panelTypes } = usePanelTypes();
   const { devices: bmsDevices } = useBmsDevices(profile.id);
-  const bms = bmsDevices?.[0] ?? null;
-  const bmsLatest = useBmsLatest(profile.id, bms?.useForEnergyFlow ? bms.id : null);
+  // The battery bank: every pack used for the energy flow, combined.
+  const bank = useBmsBank(profile.id, { enabled: bmsDevices?.some((d) => d.useForEnergyFlow) ?? false });
   const panel = panelTypes?.find((t) => t.id === profile.pvPanelTypeId);
   const pvRatedW =
     panel && profile.pvPanelsInSeries && profile.pvStrings
@@ -69,7 +69,7 @@ export default function Dashboard() {
     );
   }
 
-  const live = bmsLatest?.status === 'live' ? bmsLatest.reading : undefined;
+  const live = bank?.bank ?? undefined;
   const values = sceneValues(reading.readings, { pvRatedW, bms: live });
   const mode = reading.readings.state ? t(`inverterState.${reading.readings.state}`) : '--';
   const age = ageText(now - Date.parse(reading.timestamp));
