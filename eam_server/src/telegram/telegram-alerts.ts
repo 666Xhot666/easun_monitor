@@ -38,7 +38,7 @@ export class TelegramAlerts {
   private readonly logger = new Logger(TelegramAlerts.name);
   private readonly inverterState = new Map<number, InverterAlertState>();
   private readonly bmsState = new Map<number, string[]>();
-  /** Per inverter: the BMS's latest charge, and which BMS. */
+  /** Per BMS device: its latest charge, when it came, and its name. */
   private readonly bmsSoc = new Map<
     number,
     { soc: number; atMs: number; name: string }
@@ -62,13 +62,14 @@ export class TelegramAlerts {
     profileId: number,
     reading: Record<string, number>,
   ): Promise<void> {
-    const bms = this.bmsSoc.get(profileId);
-    const fresh = bms && Date.now() - bms.atMs <= BMS_SOC_FRESH_MS ? bms : null;
     // Read on each reading, so a changed level applies at once.
     const profile = await this.prisma.inverterProfile.findUnique({
       where: { id: profileId },
-      select: { lowSocAlertPct: true },
+      select: { lowSocAlertPct: true, bmsDevices: { select: { id: true } } },
     });
+    const fresh = this.lowestFreshSoc(
+      profile?.bmsDevices.map((d) => d.id) ?? [],
+    );
     const { state, messages } = inverterAlerts(
       this.inverterState.get(profileId),
       reading,
@@ -82,6 +83,22 @@ export class TelegramAlerts {
         message,
         message.key === 'batteryLow' ? fresh?.name : undefined,
       );
+  }
+
+  /**
+   * The lowest fresh charge among these BMS devices (packs in parallel: the
+   * emptiest pack is the one to warn about), or null when none is fresh.
+   */
+  private lowestFreshSoc(
+    deviceIds: number[],
+  ): { soc: number; name: string } | null {
+    let lowest: { soc: number; name: string } | null = null;
+    for (const id of deviceIds) {
+      const bms = this.bmsSoc.get(id);
+      if (!bms || Date.now() - bms.atMs > BMS_SOC_FRESH_MS) continue;
+      if (!lowest || bms.soc < lowest.soc) lowest = bms;
+    }
+    return lowest;
   }
 
   /** The logger answered (up) or not (down). */
@@ -136,7 +153,7 @@ export class TelegramAlerts {
     this.bmsState.set(deviceId, state);
 
     if (typeof reading.stateOfChargePct === 'number')
-      this.bmsSoc.set(device.profileId, {
+      this.bmsSoc.set(deviceId, {
         soc: reading.stateOfChargePct,
         atMs: now.getTime(),
         name: device.name,

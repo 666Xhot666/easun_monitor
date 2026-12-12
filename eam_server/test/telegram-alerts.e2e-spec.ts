@@ -203,6 +203,33 @@ describe('Telegram alerts (e2e)', () => {
     ).toEqual([`${profile.name} (Pack): Battery low: 19 %`]);
   });
 
+  it('judges a low battery by the lowest of several packs, whichever reported last', async () => {
+    await prisma.bmsDevice.deleteMany();
+    const [a, b] = await Promise.all(
+      ['Pack A', 'Pack B'].map((name) =>
+        prisma.bmsDevice.create({
+          data: {
+            name,
+            sourceType: 'mac-ble',
+            tokenHash: `two-${name}`,
+            inverterProfileId: profile.id,
+          },
+        }),
+      ),
+    );
+    await alerts.onBmsReading(a.id, { alarms: [], stateOfChargePct: 80 });
+    await alerts.onBmsReading(b.id, { alarms: [], stateOfChargePct: 80 });
+    await alerts.onReading(profile.id, { BatterySoc: 80, MainsVoltage: 0 });
+    telegram.sent = [];
+
+    await alerts.onBmsReading(b.id, { alarms: [], stateOfChargePct: 19 });
+    await alerts.onBmsReading(a.id, { alarms: [], stateOfChargePct: 50 });
+    await alerts.onReading(profile.id, { BatterySoc: 60 });
+    expect(
+      telegram.sent.filter((m) => m.chatId === '1').map((m) => m.text),
+    ).toEqual([`${profile.name} (Pack B): Battery low: 19 %`]);
+  });
+
   it('reports a cell sagging under the limit while off-grid', async () => {
     const device = await prisma.bmsDevice.create({
       data: {
@@ -280,6 +307,7 @@ describe('Telegram alerts (e2e)', () => {
   });
 
   it("alerts a low battery at the inverter's own level", async () => {
+    await prisma.bmsDevice.deleteMany();
     const device = await prisma.bmsDevice.create({
       data: {
         name: 'Pack',
