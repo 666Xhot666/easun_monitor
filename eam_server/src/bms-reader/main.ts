@@ -9,7 +9,7 @@
  *   npm run bms-reader -- --decode <file>  re-decode a capture's raw frames (BMS_PROTOCOL)
  *
  * Settings: BMS_NAME, BMS_ID, BMS_PROTOCOL, BMS_INGEST_URL,
- * BMS_INGEST_TOKEN, BMS_SEND_INTERVAL_MS, DEV_CAPTURE_DIR, from the
+ * BMS_INGEST_TOKEN, BMS_PACKS (several packs: id:token,id:token), BMS_SEND_INTERVAL_MS, DEV_CAPTURE_DIR, from the
  * environment, then eam_server/.env, then the repository's .env. See README.
  */
 import { join } from 'node:path';
@@ -18,9 +18,10 @@ import { DEVICE_INFO_FRAME, decodeDeviceInfo } from '../bms/jk/device-info';
 import { formatLogLine } from '../serial-logger/log-line';
 import { BmsSession, DECODER_VERSION } from './bms-session';
 import { BmsCaptureFile, readCapture } from './capture-file';
-import { readerConfig } from './config';
+import { readerConfig, type PackConfig, type ReaderConfig } from './config';
 import { loadEnvFiles } from './env-files';
 import { IngestClient } from './ingest-client';
+import { oneAtATime } from './one-at-a-time';
 import { connectBms, scanPeripherals } from './noble-transport';
 import { reconnectLoop } from './reconnect-loop';
 import { QUEUE_MINUTES, SCAN_MS, STOP_GRACE_MS } from './constants';
@@ -43,10 +44,7 @@ async function scan(): Promise<void> {
     );
 }
 
-function decode(
-  path: string,
-  protocol: ReturnType<typeof readerConfig>['protocol'],
-): void {
+function decode(path: string, protocol: ReaderConfig['protocol']): void {
   const { header, frames } = readCapture(path);
   log(
     `${path}: captured as ${header.protocol} by ${header.decoderVersion}; decoding as ${protocol} with ${DECODER_VERSION}`,
@@ -69,17 +67,56 @@ function decode(
   }
 }
 
-async function run(config: ReturnType<typeof readerConfig>): Promise<void> {
-  const capture = BmsCaptureFile.create(config.captureDir, {
+/** Disconnects from every BMS and exits; if that hangs (or a scan is running), exits anyway. */
+function stopSignal(): AbortSignal {
+  const stop = new AbortController();
+  const quit = () => {
+    stop.abort();
+    setTimeout(() => process.exit(0), STOP_GRACE_MS).unref();
+  };
+  process.on('SIGINT', quit);
+  process.on('SIGTERM', quit);
+  return stop.signal;
+}
+
+async function run(config: ReaderConfig): Promise<void> {
+  const signal = stopSignal();
+  // Finding a BMS means scanning, and two scans at once stop each other.
+  const connectOne = oneAtATime();
+  const several = config.packs.length > 1;
+  await Promise.all(
+    config.packs.map((pack) =>
+      runPack(pack, config, {
+        signal,
+        connectOne,
+        log: several ? (m) => log(`[${pack.id ?? pack.name}] ${m}`) : log,
+      }),
+    ),
+  );
+  log('Stopped');
+}
+
+/** Reads one BMS, reconnecting forever, and delivers its readings with its own token. */
+async function runPack(
+  pack: PackConfig,
+  config: ReaderConfig,
+  shared: {
+    signal: AbortSignal;
+    connectOne: ReturnType<typeof oneAtATime>;
+    log: (message: string) => void;
+  },
+): Promise<void> {
+  const { log } = shared;
+  const capture = BmsCaptureFile.create(pack.captureDir, {
     startedAt: new Date(),
     protocol: config.protocol,
     decoderVersion: DECODER_VERSION,
   });
   log(`Capturing to ${capture.path}`);
 
-  const ingest = config.ingest
+  const ingest = pack.ingest
     ? new IngestClient({
-        ...config.ingest,
+        ...pack.ingest,
         minIntervalMs: config.sendIntervalMs,
         maxQueue: Math.ceil((QUEUE_MINUTES * 60_000) / config.sendIntervalMs),
         onEvent: (message) => {
@@ -94,19 +131,12 @@ async function run(config: ReturnType<typeof readerConfig>): Promise<void> {
     );
 
   let lastStatusAt = 0;
-  const stop = new AbortController();
-  // Disconnect from the BMS and exit; if that hangs (or a scan is running), exit anyway.
-  const quit = () => {
-    stop.abort();
-    setTimeout(() => process.exit(0), STOP_GRACE_MS).unref();
-  };
-  process.on('SIGINT', quit);
-  process.on('SIGTERM', quit);
-
   await reconnectLoop({
-    signal: stop.signal,
+    signal: shared.signal,
     connect: async () => {
-      const connection = await connectBms({ name: config.name, id: config.id });
+      const connection = await shared.connectOne(() =>
+        connectBms({ name: pack.name, id: pack.id }),
+      );
       log(`Connected to ${connection.name || '(no name)'} (${connection.id})`);
       capture.event('connect', `${connection.name} ${connection.id}`);
       return connection;
@@ -147,7 +177,6 @@ async function run(config: ReturnType<typeof readerConfig>): Promise<void> {
       capture.event('reconnect', message);
     },
   });
-  log('Stopped');
 }
 
 async function main(): Promise<void> {
@@ -162,10 +191,11 @@ async function main(): Promise<void> {
       : 'No .env file found; using the environment only',
   );
   const config = readerConfig(process.env);
-  log(
-    `BMS ${config.id ? `id ${config.id}` : `named ${config.name}*`}, protocol ${config.protocol}, ` +
-      `delivering to ${config.ingest ? config.ingest.url : 'nowhere (capture only)'}`,
-  );
+  for (const pack of config.packs)
+    log(
+      `BMS ${pack.id ? `id ${pack.id}` : `named ${pack.name}*`}, protocol ${config.protocol}, ` +
+        `delivering to ${pack.ingest ? pack.ingest.url : 'nowhere (capture only)'}`,
+    );
   const args = process.argv.slice(2);
   if (args[0] === '--scan') return scan();
   if (args[0] === '--decode') {
