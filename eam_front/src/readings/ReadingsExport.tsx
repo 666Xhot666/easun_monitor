@@ -28,17 +28,19 @@ function save(blob: Blob, name: string) {
 interface Props {
   profileId: number;
   today?: Day;
-  /** The inverter's BMS, when there is one: its readings can be exported too. */
-  bmsId?: number | null;
+  /** The inverter's BMS devices (packs): their readings can be exported too. */
+  bmsDevices?: { id: number; name: string }[];
 }
 
 /** Downloads the readings of a range of whole days as CSV, times in the browser's time zone. */
-export default function ReadingsExport({ profileId, today = toDay(new Date()), bmsId = null }: Props) {
+export default function ReadingsExport({ profileId, today = toDay(new Date()), bmsDevices = [] }: Props) {
   const { t } = useTranslation();
   const [first, setFirst] = useState<Day>(today);
   const [last, setLast] = useState<Day>(today);
-  const [source, setSource] = useState<'inverter' | 'bms'>('inverter');
-  const fromBms = source === 'bms' && bmsId !== null;
+  // 'inverter', or the id of the BMS whose readings are exported.
+  const [source, setSource] = useState<string>('inverter');
+  const bmsId = source === 'inverter' ? null : Number(source);
+  const fromBms = bmsId !== null;
   const [exporting, setExporting] = useState(false);
   const [failed, setFailed] = useState(false);
   const problem = rangeProblem(first, last);
@@ -69,16 +71,20 @@ export default function ReadingsExport({ profileId, today = toDay(new Date()), b
     <section aria-label={t('exportCsv.label')} className="text-ink">
       <p className="mb-3 text-sm text-muted">{t('exportCsv.intro', { max: EXPORT_MAX_DAYS })}</p>
       <div className="flex flex-wrap items-end gap-3">
-        {bmsId !== null && (
+        {bmsDevices.length > 0 && (
           <label className="flex flex-col gap-1 text-xs text-muted">
             {t('exportCsv.data')}
             <select
               value={source}
-              onChange={(e) => setSource(e.target.value as 'inverter' | 'bms')}
+              onChange={(e) => setSource(e.target.value)}
               className={inputClass}
             >
               <option value="inverter">{t('readings.inverter')}</option>
-              <option value="bms">{t('readings.bms')}</option>
+              {bmsDevices.map((d) => (
+                <option key={d.id} value={String(d.id)}>
+                  {bmsDevices.length > 1 ? d.name : t('readings.bms')}
+                </option>
+              ))}
             </select>
           </label>
         )}

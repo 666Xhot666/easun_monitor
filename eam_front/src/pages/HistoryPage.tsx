@@ -39,7 +39,7 @@ export default function HistoryPage() {
       {tab === 'power' && <PowerHistory profileId={profile.id} />}
       {tab === 'energy' && <DailyEnergy profileId={profile.id} />}
       {tab === 'readings' &&
-        (logged ? <ReadingsBrowser profileId={profile.id} registers={logged} bmsId={devices?.[0]?.id ?? null} /> : <p className="text-sm text-muted">{t('common.loading')}</p>)}
+        (logged ? <ReadingsBrowser profileId={profile.id} registers={logged} bmsDevices={devices ?? []} /> : <p className="text-sm text-muted">{t('common.loading')}</p>)}
       <Dialog
         open={exporting}
         title={t('history.exportTitle')}
@@ -47,7 +47,7 @@ export default function HistoryPage() {
         width={560}
         actions={<Button onClick={() => setExporting(false)}>{t('history.close')}</Button>}
       >
-        <ReadingsExport profileId={profile.id} bmsId={devices?.[0]?.id ?? null} />
+        <ReadingsExport profileId={profile.id} bmsDevices={devices ?? []} />
       </Dialog>
     </>
   );

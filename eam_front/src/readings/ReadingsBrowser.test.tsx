@@ -20,15 +20,18 @@ const reading = (time: string, payload: Record<string, number>, id: number) => (
   payload,
 });
 
-function renderBrowser(handler: (params: Record<string, string>) => Reply, bmsId: number | null = null) {
+type Pack = { id: number; name: string };
+const housePack: Pack = { id: 3, name: 'House battery' };
+
+function renderBrowser(handler: (params: Record<string, string>) => Reply, packs: Pack[] = []) {
   const server = fakeServer((config: InternalAxiosRequestConfig) =>
     config.url === '/api/inverter/7/readings'
       ? handler(config.params)
-      : config.url === '/api/inverter/profiles/7/bms/3/readings'
+      : /^\/api\/inverter\/profiles\/7\/bms\/\d+\/readings$/.test(config.url ?? '')
         ? { status: 200, data: [{ id: 1, timestamp: new Date(`${TODAY}T09:00:00`).toISOString(), reading: bmsReading }] }
         : { status: 404 },
   );
-  render(<ReadingsBrowser profileId={7} registers={registers} today={TODAY} bmsId={bmsId} />);
+  render(<ReadingsBrowser profileId={7} registers={registers} today={TODAY} bmsDevices={packs} />);
   return server;
 }
 
@@ -43,7 +46,7 @@ describe('ReadingsBrowser', () => {
   afterEach(() => restore());
 
   it("switches to the battery's readings when there is a BMS", async () => {
-    const server = renderBrowser(() => ({ status: 200, data: [] }), 3);
+    const server = renderBrowser(() => ({ status: 200, data: [] }), [housePack]);
     restore = server.restore;
 
     await userEvent.click(await screen.findByRole('radio', { name: 'Battery (BMS)' }));
@@ -55,6 +58,18 @@ describe('ReadingsBrowser', () => {
     expect(within(detail).getByRole('row', { name: 'MOSFET 31.4 °C' })).toBeInTheDocument();
     expect(server.sent.at(-1)?.params).toMatchObject({ ...dayRange(TODAY), limit: 100 });
     expect(screen.queryByRole('button', { name: /^Fields/ })).not.toBeInTheDocument();
+  });
+
+  it('offers each pack by name when there are several', async () => {
+    const server = renderBrowser(() => ({ status: 200, data: [] }), [housePack, { id: 4, name: 'New pack' }]);
+    restore = server.restore;
+
+    expect(await screen.findByRole('radio', { name: 'House battery' })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('radio', { name: 'New pack' }));
+
+    expect(await screen.findByRole('option', { name: '09:00:00' })).toBeInTheDocument();
+    expect(server.sent.at(-1)?.url).toBe('/api/inverter/profiles/7/bms/4/readings');
+    expect(screen.queryByRole('radio', { name: 'Battery (BMS)' })).not.toBeInTheDocument();
   });
 
   it('offers no battery switch without a BMS', async () => {

@@ -19,7 +19,6 @@ interface Reading {
   /** BMS readings. */
   reading?: BmsReading;
 }
-type Source = 'inverter' | 'bms';
 
 const time = (iso: string) => new Date(iso).toLocaleTimeString(currentLocale(), { hour12: false });
 const iconButton = 'grid h-9 w-9 place-items-center rounded-lg border border-line-strong text-ink hover:bg-surface-2 disabled:opacity-40';
@@ -29,18 +28,20 @@ export default function ReadingsBrowser({
   profileId,
   registers,
   today = toDay(new Date()),
-  bmsId = null,
+  bmsDevices = [],
 }: {
   profileId: number;
   registers: RegisterDefinition[];
   today?: Day;
-  /** The inverter's BMS, when there is one: its readings can be shown instead. */
-  bmsId?: number | null;
+  /** The inverter's BMS devices (packs): their readings can be shown instead. */
+  bmsDevices?: { id: number; name: string }[];
 }) {
   const { t } = useTranslation();
-  const [source, setSource] = useState<Source>('inverter');
+  // 'inverter', or the id of the BMS whose readings are shown.
+  const [source, setSource] = useState<string>('inverter');
+  const bmsId = source === 'inverter' ? null : Number(source);
   const url =
-    source === 'bms' && bmsId !== null
+    bmsId !== null
       ? `/api/inverter/profiles/${profileId}/bms/${bmsId}/readings`
       : `/api/inverter/${profileId}/readings`;
   const [day, setDay] = useState<Day>(today);
@@ -129,7 +130,7 @@ export default function ReadingsBrowser({
           <ChevronRight className="h-4 w-4" />
         </button>
         <span className="text-sm font-semibold">{dayLabel(day, today)}</span>
-        {bmsId !== null && (
+        {bmsDevices.length > 0 && (
           <Segmented
             ariaLabel={t('readings.of')}
             size="sm"
@@ -137,7 +138,8 @@ export default function ReadingsBrowser({
             onChange={setSource}
             options={[
               { value: 'inverter', label: t('readings.inverter') },
-              { value: 'bms', label: t('readings.bms') },
+              // One pack is just "the BMS"; several are told apart by name.
+              ...bmsDevices.map((d) => ({ value: String(d.id), label: bmsDevices.length > 1 ? d.name : t('readings.bms') })),
             ]}
           />
         )}
@@ -217,7 +219,7 @@ export default function ReadingsBrowser({
               <caption className="border-b border-line bg-surface-2 px-3 py-2 text-left">
                 <span className="font-mono font-semibold">{time(selected.timestamp)}</span>{' '}
                 <span className="text-xs text-muted">
-                  {t(source === 'bms' ? 'readings.batteryReading' : 'readings.inverterReading')} · {dayLabel(day, today)}
+                  {t(bmsId !== null ? 'readings.batteryReading' : 'readings.inverterReading')} · {dayLabel(day, today)}
                 </span>
               </caption>
               <tbody>
