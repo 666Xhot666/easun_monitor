@@ -14,6 +14,9 @@ export interface BankPackStatus {
   /** live: newer than STALE_AFTER_MS; stale: older; none: never read. */
   status: 'live' | 'stale' | 'none';
   ageSeconds: number | null;
+  /** What the pack gives (−) or takes (+) now; null unless live. */
+  powerW: number | null;
+  currentA: number | null;
 }
 
 /** The battery bank: packs in parallel, combined from their live readings. */
@@ -51,13 +54,24 @@ function average(values: (number | null)[]): number | null {
 
 export function packStatus(input: BankPackInput, now: number): BankPackStatus {
   const { deviceId, name, reading } = input;
-  if (!reading) return { deviceId, name, status: 'none', ageSeconds: null };
+  if (!reading)
+    return {
+      deviceId,
+      name,
+      status: 'none',
+      ageSeconds: null,
+      powerW: null,
+      currentA: null,
+    };
   const ageMs = Math.max(0, now - Date.parse(reading.timestamp));
+  const live = ageMs <= STALE_AFTER_MS;
   return {
     deviceId,
     name,
-    status: ageMs <= STALE_AFTER_MS ? 'live' : 'stale',
+    status: live ? 'live' : 'stale',
     ageSeconds: Math.round(ageMs / 1000),
+    powerW: live ? reading.powerW : null,
+    currentA: live ? reading.currentA : null,
   };
 }
 

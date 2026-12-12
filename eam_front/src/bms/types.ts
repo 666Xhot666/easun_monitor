@@ -98,6 +98,9 @@ export interface BmsBankPack {
   name: string;
   status: 'live' | 'stale' | 'none';
   ageSeconds: number | null;
+  /** What the pack gives (−) or takes (+) now; null unless live. */
+  powerW: number | null;
+  currentA: number | null;
 }
 
 /** The battery bank combined from its live packs (server: GET …/bms/bank). */

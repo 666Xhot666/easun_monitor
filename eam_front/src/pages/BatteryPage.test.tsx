@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -124,8 +124,8 @@ describe('BatteryPage', () => {
               status: 200,
               data: {
                 packs: [
-                  { deviceId: 3, name: 'House battery', status: 'live', ageSeconds: 2 },
-                  { deviceId: 4, name: 'New pack', status: 'stale', ageSeconds: 75 },
+                  { deviceId: 3, name: 'House battery', status: 'live', ageSeconds: 2, powerW: -131.4, currentA: -4.99 },
+                  { deviceId: 4, name: 'New pack', status: 'stale', ageSeconds: 75, powerW: null, currentA: null },
                 ],
                 bank: {
                   partial: true,
@@ -158,6 +158,8 @@ describe('BatteryPage', () => {
     expect(bank).toHaveTextContent('90 of 100 Ah');
     expect(bank).toHaveTextContent('3.297 V');
     expect(bank).toHaveTextContent('Last reading 1m ago');
+    expect(within(bank).getByTestId('bank-pack-3')).toHaveTextContent('-131 W · -5.0 A');
+    expect(within(bank).getByTestId('bank-pack-4')).not.toHaveTextContent(' W');
     expect(bank).toHaveTextContent('Not every pack is live: these figures cover 1 of 2.');
 
     const picker = screen.getByRole('radiogroup', { name: 'Pack' });

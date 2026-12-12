@@ -13,11 +13,17 @@ function PackStatus({ pack }: { pack: BmsBankPack }) {
     pack.status === 'none'
       ? t('battery.bankPackNone')
       : t(pack.status === 'live' ? 'battery.live' : 'battery.bankPackStale', { age: formatAge((pack.ageSeconds ?? 0) * 1000) });
+  // What each pack gives (−) or takes (+) right now, so the split between packs is visible at a glance.
+  const draw = [
+    pack.powerW === null ? null : withUnit(pack.powerW, 'W', 0),
+    pack.currentA === null ? null : withUnit(pack.currentA, 'A', 1),
+  ].filter((part) => part !== null);
   return (
-    <li className="flex items-center gap-2 text-sm">
+    <li data-testid={`bank-pack-${pack.deviceId}`} className="flex items-center gap-2 text-sm">
       <Dot tone={pack.status === 'live' ? 'good' : pack.status === 'stale' ? 'warn' : 'idle'} />
       <span className="font-medium">{pack.name}</span>
       <span className="text-muted">{text}</span>
+      {draw.length > 0 && <span className="ml-auto font-semibold tabular-nums">{draw.join(' · ')}</span>}
     </li>
   );
 }

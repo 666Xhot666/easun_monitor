@@ -154,10 +154,32 @@ describe('combineBank', () => {
       NOW,
     );
     expect(bank).toMatchObject({ currentA: 20, partial: true });
+    // Power and current only from a live reading: an old one is not what is drawn now.
     expect(packs).toEqual([
-      { deviceId: 1, name: 'A', status: 'live', ageSeconds: 5 },
-      { deviceId: 2, name: 'B', status: 'stale', ageSeconds: 60 },
-      { deviceId: 3, name: 'C', status: 'none', ageSeconds: null },
+      {
+        deviceId: 1,
+        name: 'A',
+        status: 'live',
+        ageSeconds: 5,
+        powerW: 266,
+        currentA: 20,
+      },
+      {
+        deviceId: 2,
+        name: 'B',
+        status: 'stale',
+        ageSeconds: 60,
+        powerW: null,
+        currentA: null,
+      },
+      {
+        deviceId: 3,
+        name: 'C',
+        status: 'none',
+        ageSeconds: null,
+        powerW: null,
+        currentA: null,
+      },
     ]);
   });
 
